@@ -1,7 +1,7 @@
-# 自動發版（macOS：Apple Silicon arm64 與 Intel x64 各一個 dmg）。
+# 自動發版（macOS，僅支援 Apple Silicon / arm64）。
 #   - 推送 v0.2.0 這類 tag（必須與 package.json 的 "version" 相同）：
 #     建置 → 測試 → 對打包後的 App 跑端對端測試 → 建立 GitHub Release，附上
-#     arm64／x64 兩個 .dmg、單檔網頁版 .html 與 SHA256SUMS.txt；完成後 pages.yml 會把網頁版部署到 GitHub Pages。
+#     arm64 .dmg、單檔網頁版 .html 與 SHA256SUMS.txt；完成後 pages.yml 會把網頁版部署到 GitHub Pages。
 #     最簡單的做法：npm version minor && git push --follow-tags
 #   - 在 Actions 頁面按「Run workflow」：只建置並保留為可下載的 artifact，不發版。
 # 預設為 ad-hoc 簽章；設定 repository secrets 後自動改用 Developer ID 簽章與公證（見 README）。
@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   macos:
-    # Apple Silicon runner；Intel (x64) 的 dmg 也在這裡建置（沒有原生模組）
+    # Apple Silicon runner
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
@@ -64,11 +64,11 @@ jobs:
             echo "APPLE_API_ISSUER=$APPLE_API_ISSUER" >> "$GITHUB_ENV"
             echo "Notarization: on"
           fi
-      - name: Build the dmgs (arm64 + x64)
+      - name: Build the dmg (arm64)
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: ${{ env.CSC_LINK != '' }}
         run: npm run dist
-      - name: Check the signatures and architectures
+      - name: Check the signature and architecture
         run: |
           check() {
             app="$1"; arch="$2"
@@ -86,8 +86,7 @@ jobs:
             fi
           }
           check "$(ls -d release/*/mac-arm64/MSG\ Viewer.app)" arm64
-          check "$(ls -d release/*/mac/MSG\ Viewer.app)" x86_64
-      - name: E2E test the packaged app (arm64)
+      - name: E2E test the packaged app
         run: npm run e2e:packaged
       - name: Upload E2E screenshot (on failure)
         if: failure()
@@ -124,11 +123,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # 不依賴 artifact 內的目錄結構：全部攤平到 out/，並確認 arm64、x64 dmg 與網頁版都在
+          # 不依賴 artifact 內的目錄結構：全部攤平到 out/，並確認 dmg 與網頁版都在
           mkdir out
           find dist -type f -name 'MSG-Viewer-*' -exec cp {} out/ \;
           cd out
-          for pattern in 'MSG-Viewer-*-arm64.dmg' 'MSG-Viewer-*-x64.dmg' 'MSG-Viewer-*-web.html'; do
+          for pattern in 'MSG-Viewer-*-arm64.dmg' 'MSG-Viewer-*-web.html'; do
             if ! compgen -G "$pattern" > /dev/null; then
               echo "::error::Missing release file: $pattern"
               exit 1

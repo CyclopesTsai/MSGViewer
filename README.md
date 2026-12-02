@@ -1,6 +1,6 @@
 # MSG Viewer
 
-離線、本機執行的 Outlook `.msg` 檢視器（macOS）。
+離線、本機執行的 Outlook `.msg` 檢視器（macOS，Apple Silicon）。
 
 核心目標：**機密信件內容絕不離開使用者的電腦**——不連網、無遙測、無自動更新、信件內容不寫入暫存檔或日誌，而且這些都可以被驗證（見 [scripts/check-no-network.md](scripts/check-no-network.md)）。
 
@@ -22,7 +22,7 @@
 
 | | v0.1 單檔 HTML | v1.0 Electron App |
 |---|---|---|
-| 取得 | [Releases](https://github.com/CyclopesTsai/MSGViewer/releases) 的 `MSG-Viewer-<版本>-web.html`，或線上版 <https://cyclopestsai.github.io/MSGViewer/> | [Releases](https://github.com/CyclopesTsai/MSGViewer/releases) 的 `MSG-Viewer-<版本>-arm64.dmg`（Apple Silicon）或 `-x64.dmg`（Intel） |
+| 取得 | [Releases](https://github.com/CyclopesTsai/MSGViewer/releases) 的 `MSG-Viewer-<版本>-web.html`，或線上版 <https://cyclopestsai.github.io/MSGViewer/> | [Releases](https://github.com/CyclopesTsai/MSGViewer/releases) 的 `MSG-Viewer-<版本>-arm64.dmg`（僅支援 Apple Silicon，macOS 13 以上） |
 | 使用 | 以瀏覽器開啟該 HTML 檔，拖入 `.msg` | 安裝後雙擊 `.msg` 或拖入視窗 |
 | 網路防護 | 頁面 CSP（`connect-src 'none'`、`img-src data:`…） | CSP ＋ 網路層封鎖 ＋ 記憶體內 session |
 
@@ -38,7 +38,7 @@
 npm ci
 npm run build:web       # → dist/web/msg-viewer.html
 npm start               # 開發模式執行 Electron App
-npm run dist            # → release/<版本>/MSG-Viewer-<版本>-arm64.dmg 與 -x64.dmg
+npm run dist            # → release/<版本>/MSG-Viewer-<版本>-arm64.dmg
 ```
 
 其他指令：
@@ -56,8 +56,8 @@ npm run audit:prod      # 檢查執行期依賴
 ## CI／自動發版
 
 - **CI**（`.github/workflows/ci.yml`）：每次推送到 `main` 與每個 PR，在 macOS 上跑型別檢查、單元測試、執行期依賴稽核與 Electron 端對端測試。
-- **發版**（`.github/workflows/release.yml`）：推送 `v*` tag（必須與 `package.json` 的版本相同）時，會在 Apple Silicon runner 上建置 arm64 與 x64 兩個 `.dmg`，檢查簽章與架構，對打包後的 arm64 App 再跑一次端對端測試，然後：
-  - 建立 GitHub Release，附上兩個 `.dmg`、單檔網頁版 `.html` 與 `SHA256SUMS.txt`
+- **發版**（`.github/workflows/release.yml`）：推送 `v*` tag（必須與 `package.json` 的版本相同）時，會在 Apple Silicon runner 上建置 arm64 `.dmg`，檢查簽章與架構，對打包後的 App 再跑一次端對端測試，然後：
+  - 建立 GitHub Release，附上 `.dmg`、單檔網頁版 `.html` 與 `SHA256SUMS.txt`
   - 接著 `pages.yml` 把該 Release 的網頁版（以 SHA256SUMS 驗證後）部署到 GitHub Pages；也可在 Actions 頁面手動重新部署指定版本
 
   ```bash
@@ -124,6 +124,7 @@ xattr -dr com.apple.quarantine "/Applications/MSG Viewer.app"
 | 開放問題：搜尋、`.eml`／`.oft` | 不在 v1 範圍 | — |
 | 內嵌 `.msg` 附件 | 可在 App 內以新分頁檢視 | 由同一個解析器處理，不執行任何附件內容。 |
 | 附件 MIME | 顯示信件內記載的類型 | 不嗅探附件內容。 |
+| 架構（SPEC §11 原為 universal） | 只發佈 Apple Silicon（arm64）版本 | 不再支援 Intel Mac。 |
 
 ## 專案結構
 
