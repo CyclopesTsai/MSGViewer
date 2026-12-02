@@ -124,8 +124,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cd dist
-          mapfile -t files < <(find . -maxdepth 1 -type f -name 'MSG-Viewer-*' -printf '%f\n' | sort)
+          # 不依賴 artifact 內的目錄結構：全部攤平到 out/，並確認 arm64、x64 dmg 與網頁版都在
+          mkdir out
+          find dist -type f -name 'MSG-Viewer-*' -exec cp {} out/ \;
+          cd out
+          for pattern in 'MSG-Viewer-*-arm64.dmg' 'MSG-Viewer-*-x64.dmg' 'MSG-Viewer-*-web.html'; do
+            if ! compgen -G "$pattern" > /dev/null; then
+              echo "::error::Missing release file: $pattern"
+              exit 1
+            fi
+          done
+          mapfile -t files < <(ls MSG-Viewer-* | sort)
           sha256sum "${files[@]}" > SHA256SUMS.txt
           cat SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" "${files[@]}" SHA256SUMS.txt \
