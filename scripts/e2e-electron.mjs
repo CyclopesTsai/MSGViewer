@@ -8,7 +8,7 @@
 // 4. 驗證對外請求被擋下（fetch、圖片、頁面導覽）
 // 5. 用 lsof 確認 App 的所有程序沒有任何對外 TCP/UDP 連線
 import { spawn, execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync, statSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, readdirSync, existsSync, statSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
@@ -39,7 +39,9 @@ function findPackagedApp() {
 const appArg = process.argv[2] === '--packaged' ? findPackagedApp() : process.argv[2];
 const bin = appArg ? join(appArg, 'Contents/MacOS', appArg.split('/').pop().replace(/\.app$/, '')) : electronBin;
 const args = appArg ? [] : ['.'];
-const child = spawn(bin, [...args, `--remote-debugging-port=${PORT}`, '--remote-debugging-address=127.0.0.1'], {
+// 獨立的 userData：不和使用者正在執行的 App 搶單一執行個體鎖，也方便檢查殘留
+const userDataDir = mkdtempSync(join(tmpdir(), 'msgviewer-e2e-'));
+const child = spawn(bin, [...args, `--user-data-dir=${userDataDir}`, `--remote-debugging-port=${PORT}`, '--remote-debugging-address=127.0.0.1'], {
   cwd: root,
   stdio: ['ignore', 'ignore', 'pipe'],
   env: { ...process.env, ELECTRON_ENABLE_LOGGING: '0' },
@@ -125,6 +127,17 @@ try {
   check(tabs.includes('季度報告：機密'), 'Big5 主旨正確解碼');
   const toast = await evaluate(`document.querySelector('.toast.error')?.textContent ?? ''`);
   check(toast.includes('corrupt.msg'), `損毀檔顯示錯誤：${toast}`);
+
+  // ── 預設檢視：有 HTML 內文時為 HTML，沒有時為純文字 ──
+  const defaultView = await evaluate(`(() => {
+    const view = () => ({ html: !!document.querySelector('iframe.html-frame'), text: !!document.querySelector('pre.text-body') });
+    const pick = (s) => [...document.querySelectorAll('.tab-label')].find(b => b.textContent.includes(s)).click();
+    pick('第三季'); const withHtml = view();
+    pick('季度報告'); const withoutHtml = view();
+    return { withHtml, withoutHtml };
+  })()`);
+  check(defaultView.withHtml.html && !defaultView.withHtml.text, '有 HTML 內文的信預設為 HTML 檢視');
+  check(defaultView.withoutHtml.text && !defaultView.withoutHtml.html, '沒有 HTML 內文的信顯示純文字');
 
   // ── 安全測試信：切到 HTML 檢視 ──
   await evaluate(`[...document.querySelectorAll('.tab-label')].find(b => b.textContent.includes('安全測試')).click()`);
@@ -216,6 +229,7 @@ const needles = ['chen@example.test', '第三季財報', 'evil.example.test', '�
   Buffer.from(n, 'utf16le'),
 ]);
 const dirs = [
+  userDataDir,
   join(homedir(), 'Library/Application Support/msg-viewer'),
   join(homedir(), 'Library/Application Support/MSG Viewer'),
   join(homedir(), 'Library/Caches/local.msgviewer.app'),
@@ -234,6 +248,7 @@ for (const d of dirs) {
   }
 }
 check(leaks.length === 0, `結束後 userData／暫存目錄無信件內容殘留${leaks.length ? '：\n' + leaks.join('\n') : ''}`);
+rmSync(userDataDir, { recursive: true, force: true });
 
 if (stderr.trim() && failures) console.error('--- electron stderr ---\n' + stderr.slice(-2000));
 console.log(failures ? `\n${failures} 項失敗` : '\n全部通過');

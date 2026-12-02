@@ -111,7 +111,8 @@ export class App {
   }
 
   private addTab(t: Omit<Tab, 'id' | 'view'>): void {
-    const tab: Tab = { ...t, id: this.nextId++, view: 'text' };
+    // 有 HTML 內文時預設以 HTML 檢視（已清理、沙盒內顯示）；沒有則顯示純文字
+    const tab: Tab = { ...t, id: this.nextId++, view: t.loaded.mail.bodyHtmlRaw !== undefined ? 'html' : 'text' };
     this.tabs.push(tab);
     this.activeId = tab.id;
     this.render();

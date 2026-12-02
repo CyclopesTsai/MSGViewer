@@ -61,7 +61,7 @@ log show --last 10m --predicate 'process == "MSG Viewer"' | grep "某個主旨�
 
 ### 4. 連結（S5）
 
-開啟含連結的信件（`test/fixtures/basic.msg`），切到 HTML 檢視：
+開啟含連結的信件（`test/fixtures/basic.msg`），預設即為 HTML 檢視：
 
 - 點擊連結不應有任何反應（游標顯示「禁止」）。
 - 「信件中的連結」清單應列出完整網址，按「複製網址」可複製；App 不會自行開啟瀏覽器。
