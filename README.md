@@ -105,6 +105,7 @@ xattr -dr com.apple.quarantine "/Applications/MSG Viewer.app"
 - 頁面從自訂的 `app://viewer/` 協定載入，回應標頭與 meta 都帶 CSP
 - `webRequest.onBeforeRequest` 取消所有非 `app:`／`data:` 的請求（http、https、ws、wss、ftp、file…）
 - `setWindowOpenHandler` 一律拒絕；`will-navigate`／`will-frame-navigate` 禁止離開本機頁面（信件 iframe 只允許 `about:srcdoc`）
+- 關閉最後一個視窗即完全結束 App（macOS 也不在背景常駐），信件資料隨程序一併釋放
 - 使用記憶體內 session；拒絕所有權限要求（剪貼簿寫入除外，供「複製網址」使用）；停用拼字檢查與下載
 - 不含 `electron-updater`、crashReporter、Sentry、Analytics
 - Electron fuses：停用 `RunAsNode`、`NODE_OPTIONS`、`--inspect`，啟用 asar 完整性驗證、只從 asar 載入

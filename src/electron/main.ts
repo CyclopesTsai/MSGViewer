@@ -360,11 +360,10 @@ app.whenReady().then(() => {
     pendingPaths.push(...process.argv.slice(1).filter((a) => /\.msg$/i.test(a)));
   }
   createWindow();
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
-  });
 });
 
+// 關閉最後一個視窗（左上角紅色按鈕、⌘W、⇧⌘W）即完全結束 App，macOS 也一樣：
+// 不在背景常駐，關閉後信件資料也隨程序一併釋放。
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
+  app.quit();
 });

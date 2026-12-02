@@ -201,11 +201,17 @@ try {
     .filter(Boolean)
     .filter((l) => !/127\.0\.0\.1|\[::1\]|localhost/.test(l));
   check(external.length === 0, `lsof：沒有對外網路連線${external.length ? '\n' + external.join('\n') : ''}`);
+
+  // ── 關閉最後一個視窗 → App 完全結束（macOS 也不常駐） ──
+  const exited = new Promise((resolve) => child.once('exit', () => resolve(true)));
+  await evaluate(`setTimeout(() => window.close(), 50), true`).catch(() => {});
+  const quit = await Promise.race([exited, sleep(10000).then(() => false)]);
+  check(quit, '關閉最後一個視窗後 App 完全結束');
 } catch (e) {
   console.error(e);
   failures++;
 } finally {
-  child.kill();
+  if (child.exitCode === null && child.signalCode === null) child.kill();
 }
 
 // ── S3：結束後磁碟上不得留有信件內容 ──
