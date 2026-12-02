@@ -22,6 +22,7 @@
     "vitest": "5.1.2"
   },
   "scripts": {
+    "postinstall": "install-electron",
     "build": "node scripts/build.mjs",
     "build:web": "node scripts/build.mjs web",
     "build:electron": "node scripts/build.mjs electron",
@@ -32,10 +33,12 @@
     "test": "vitest run",
     "typecheck": "tsc -p .",
     "check": "tsc -p . && vitest run",
+    "verify": "npm run typecheck && npm test && npm run audit:prod",
+    "e2e": "node scripts/build.mjs electron && node scripts/e2e-electron.mjs",
+    "e2e:packaged": "node scripts/e2e-electron.mjs \"release/mac-universal/MSG Viewer.app\"",
     "dist": "node scripts/build.mjs electron && electron-builder --mac --universal",
     "dist:arm64": "node scripts/build.mjs electron && electron-builder --mac --arm64",
-    "audit:prod": "npm audit --omit=dev",
-    "e2e": "node scripts/build.mjs electron && node scripts/e2e-electron.mjs"
+    "audit:prod": "npm audit --omit=dev"
   },
   "build": {
     "appId": "local.msgviewer.app",
@@ -75,18 +78,13 @@
           "arch": [
             "universal"
           ]
-        },
-        {
-          "target": "zip",
-          "arch": [
-            "universal"
-          ]
         }
       ],
       "extendInfo": {
         "LSFileQuarantineEnabled": true
       },
-      "identity": "-"
+      "identity": "-",
+      "icon": "build/icon.icns"
     },
     "electronFuses": {
       "runAsNode": false,
@@ -96,7 +94,8 @@
       "enableEmbeddedAsarIntegrityValidation": true,
       "onlyLoadAppFromAsar": true,
       "grantFileProtocolExtraPrivileges": false
-    }
+    },
+    "artifactName": "MSG-Viewer-${version}-${arch}.${ext}"
   },
   "author": {
     "name": "MSG Viewer contributors"

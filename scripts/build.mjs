@@ -12,6 +12,7 @@ const common = {
   bundle: true,
   alias,
   legalComments: 'none',
+  loader: { '.png': 'dataurl' },
   logLevel: 'warning',
   target: ['es2022', 'chrome120', 'safari16', 'node22'],
   define: { 'process.env.NODE_ENV': '"production"' },
@@ -59,6 +60,7 @@ async function buildWeb() {
   ].join('; ');
   const html = readFileSync(r('src/web/index.html'), 'utf8')
     .replace('%CSP%', csp)
+    .replace('%FAVICON%', `data:image/png;base64,${readFileSync(r('build/icon-64.png')).toString('base64')}`)
     .replace('/*%CSS%*/', () => css)
     .replace('/*%JS%*/', () => script);
   mkdirSync(r('dist/web'), { recursive: true });

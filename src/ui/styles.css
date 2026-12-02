@@ -119,8 +119,7 @@ select {
   -webkit-app-region: drag;
 }
 .logo {
-  color: var(--accent);
-  font-size: 18px;
+  display: block;
 }
 .offline-badge {
   font-size: 12px;
@@ -194,8 +193,8 @@ select {
   border-radius: 16px;
 }
 .empty-icon {
-  font-size: 48px;
-  color: var(--accent);
+  display: block;
+  margin: 0 auto;
 }
 .empty h1 {
   font-size: 20px;

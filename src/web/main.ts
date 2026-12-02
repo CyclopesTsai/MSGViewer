@@ -79,4 +79,9 @@ const host: Host = {
   saveAllAttachments: saveAll,
 };
 
-new App(host, document.getElementById('app')!);
+// 不允許被其他網站以 iframe 嵌入（meta CSP 無法設定 frame-ancestors，GitHub Pages 也不能自訂標頭）
+if (window.top !== window.self) {
+  document.getElementById('app')!.textContent = '為了安全，MSG Viewer 不能在其他網頁中開啟。請直接開啟此頁面。';
+} else {
+  new App(host, document.getElementById('app')!);
+}

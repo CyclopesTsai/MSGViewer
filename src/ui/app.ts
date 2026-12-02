@@ -4,6 +4,7 @@ import { MsgParseError, type Attachment, type Recipient } from '../core/types';
 import { formatSize, safeFileName } from '../core/fileName';
 import { h, clear } from './dom';
 import type { Host, OpenedFile, SaveItem } from './host';
+import iconUrl from '../../build/icon-64.png';
 
 const ENCODINGS: [string, string][] = [
   ['', '自動'],
@@ -71,7 +72,7 @@ export class App {
     const toolbar = h(
       'header',
       { class: 'toolbar' },
-      h('div', { class: 'brand' }, h('span', { class: 'logo', 'aria-hidden': 'true' }, '✉︎'), 'MSG Viewer'),
+      h('div', { class: 'brand' }, h('img', { class: 'logo', src: iconUrl, alt: '', width: 22, height: 22 }), 'MSG Viewer'),
       openBtn,
       h('span', { class: 'offline-badge', title: '本程式不進行任何網路連線，信件內容不會離開這台電腦' }, '離線・本機處理'),
     );
@@ -232,7 +233,7 @@ export class App {
     return h(
       'section',
       { class: 'empty' },
-      h('div', { class: 'empty-icon', 'aria-hidden': 'true' }, '✉︎'),
+      h('img', { class: 'empty-icon', src: iconUrl, alt: '', width: 64, height: 64 }),
       h('h1', {}, '將 .msg 檔拖放到這裡'),
       h('p', {}, '或按「開啟…」（⌘O）選擇檔案，可同時開啟多封。'),
       h(

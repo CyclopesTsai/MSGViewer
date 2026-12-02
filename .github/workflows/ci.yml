@@ -1,0 +1,42 @@
+# 每次推送到 main 與每個 Pull Request：
+# 型別檢查、單元測試、執行期依賴稽核，再於 macOS 跑 Electron 端對端測試
+# （含「零對外連線」與「結束後無信件殘留」驗證，見 scripts/check-no-network.md）。
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install (also downloads the Electron binary)
+        run: npm ci
+      - name: Type check, unit tests, runtime dependency audit
+        run: npm run verify
+      - name: Build the single-file web version and the CLI
+        run: npm run build:web && npm run build:cli
+      - name: E2E test (Electron, no-network and no-leftover checks)
+        run: npm run e2e
+      - name: Upload E2E screenshot
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: e2e-screenshot
+          path: dist/e2e/
+          if-no-files-found: ignore
