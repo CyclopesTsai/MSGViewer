@@ -1,0 +1,231 @@
+// Electron 端對端煙霧測試（開發用，不打包進 App）
+//
+//   npm run e2e
+//
+// 1. 以 --remote-debugging-port 啟動未打包的 App（只監聽 127.0.0.1）
+// 2. 透過 CDP 把 test/fixtures/*.msg 以模擬拖放的方式載入
+// 3. 檢查畫面、HTML 檢視的清理結果
+// 4. 驗證對外請求被擋下（fetch、圖片、頁面導覽）
+// 5. 用 lsof 確認 App 的所有程序沒有任何對外 TCP/UDP 連線
+import { spawn, execFileSync } from 'node:child_process';
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync, statSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const require = createRequire(import.meta.url);
+const electronBin = require('electron');
+const PORT = 9333;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+let failures = 0;
+const check = (cond, label) => {
+  console.log(`${cond ? '✓' : '✗'} ${label}`);
+  if (!cond) failures++;
+};
+
+// 可指定已打包的 App：node scripts/e2e-electron.mjs "release/mac-universal/MSG Viewer.app"
+const appArg = process.argv[2];
+const bin = appArg ? join(appArg, 'Contents/MacOS', appArg.split('/').pop().replace(/\.app$/, '')) : electronBin;
+const args = appArg ? [] : ['.'];
+const child = spawn(bin, [...args, `--remote-debugging-port=${PORT}`, '--remote-debugging-address=127.0.0.1'], {
+  cwd: root,
+  stdio: ['ignore', 'ignore', 'pipe'],
+  env: { ...process.env, ELECTRON_ENABLE_LOGGING: '0' },
+});
+let stderr = '';
+child.stderr.on('data', (d) => (stderr += d));
+
+async function findPage() {
+  for (let i = 0; i < 60; i++) {
+    try {
+      const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+      const page = list.find((t) => t.type === 'page' && t.url.startsWith('app://viewer/'));
+      if (page) return page;
+    } catch {
+      /* 尚未啟動 */
+    }
+    await sleep(250);
+  }
+  throw new Error('找不到 App 視窗');
+}
+
+function connect(wsUrl) {
+  const ws = new WebSocket(wsUrl);
+  let id = 0;
+  const pending = new Map();
+  const events = [];
+  ws.onmessage = (m) => {
+    const msg = JSON.parse(m.data);
+    if (msg.id && pending.has(msg.id)) {
+      pending.get(msg.id)(msg);
+      pending.delete(msg.id);
+    } else if (msg.method) events.push(msg);
+  };
+  const send = (method, params = {}) =>
+    new Promise((resolve) => {
+      const n = ++id;
+      pending.set(n, resolve);
+      ws.send(JSON.stringify({ id: n, method, params }));
+    });
+  const evaluate = async (expression) => {
+    // userGesture：模擬使用者點擊（剪貼簿等 API 需要）
+    const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true });
+    if (r.result?.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails));
+    return r.result?.result?.value;
+  };
+  return new Promise((resolve) => (ws.onopen = () => resolve({ ws, send, evaluate, events })));
+}
+
+function descendants(pid) {
+  const out = [pid];
+  try {
+    const kids = execFileSync('pgrep', ['-P', String(pid)], { encoding: 'utf8' }).trim().split('\n').filter(Boolean);
+    for (const k of kids) out.push(...descendants(Number(k)));
+  } catch {
+    /* 沒有子程序 */
+  }
+  return out;
+}
+
+try {
+  const page = await findPage();
+  const { send, evaluate, events } = await connect(page.webSocketDebuggerUrl);
+  await send('Network.enable');
+  await send('Log.enable');
+  await sleep(500);
+
+  // ── 載入測試信件 ──
+  const fixtures = ['basic.msg', 'remote-content.msg', 'nested.msg', 'big5-ansi.msg', 'rtf-only.msg', 'corrupt.msg'];
+  for (const name of fixtures) {
+    const b64 = readFileSync(join(root, 'test/fixtures', name)).toString('base64');
+    await evaluate(`(() => {
+      const bytes = Uint8Array.from(atob(${JSON.stringify(b64)}), c => c.charCodeAt(0));
+      const dt = new DataTransfer();
+      dt.items.add(new File([bytes], ${JSON.stringify(name)}));
+      window.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+    })()`);
+    await sleep(150);
+  }
+  await sleep(300);
+
+  const tabs = await evaluate(`[...document.querySelectorAll('.tab-label')].map(b => b.textContent)`);
+  check(tabs.length === 5, `開啟 5 封信（損毀檔不開分頁）：${tabs.join(' | ')}`);
+  check(tabs.includes('季度報告：機密'), 'Big5 主旨正確解碼');
+  const toast = await evaluate(`document.querySelector('.toast.error')?.textContent ?? ''`);
+  check(toast.includes('corrupt.msg'), `損毀檔顯示錯誤：${toast}`);
+
+  // ── 安全測試信：切到 HTML 檢視 ──
+  await evaluate(`[...document.querySelectorAll('.tab-label')].find(b => b.textContent.includes('安全測試')).click()`);
+  await sleep(100);
+  await evaluate(`[...document.querySelectorAll('.segmented button')].find(b => b.textContent.includes('HTML')).click()`);
+  await sleep(800);
+  const frame = await evaluate(`(() => {
+    const f = document.querySelector('iframe.html-frame');
+    return { sandbox: f.getAttribute('sandbox'), srcdoc: f.srcdoc, notice: document.querySelector('.notice')?.textContent };
+  })()`);
+  check(frame.sandbox === '', 'iframe sandbox 無任何 allow-*');
+  check(!/evil\.example\.test/.test(frame.srcdoc.replace(/title="[^"]*"/g, '')), '清理後的 HTML 不含遠端主機');
+  check(/已封鎖 \d+ 個外部資源/.test(frame.notice ?? ''), `顯示封鎖提示：${frame.notice}`);
+
+  // ── basic：cid 圖片 ──
+  await evaluate(`[...document.querySelectorAll('.tab-label')].find(b => b.textContent.includes('第三季')).click()`);
+  await sleep(100);
+  await evaluate(`[...document.querySelectorAll('.segmented button')].find(b => b.textContent.includes('HTML')).click()`);
+  await sleep(500);
+  const basicDoc = await evaluate(`document.querySelector('iframe.html-frame').srcdoc`);
+  check(basicDoc.includes('src="data:image/png;base64,'), 'cid 內嵌圖片轉為 data URI');
+
+  mkdirSync(join(root, 'dist/e2e'), { recursive: true });
+  const shot = await send('Page.captureScreenshot', { format: 'png' });
+  writeFileSync(join(root, 'dist/e2e/basic-html.png'), Buffer.from(shot.result.data, 'base64'));
+
+  // ── 「複製網址」所需的剪貼簿寫入權限 ──
+  await send('Page.bringToFront');
+  await evaluate(`window.focus()`);
+  const clip = await evaluate(`navigator.clipboard.writeText('msgviewer-e2e').then(() => 'ok', e => e.name + ': ' + e.message)`);
+  check(clip === 'ok', `剪貼簿寫入可用（${clip}）`);
+
+  // ── 主動嘗試連網，全部應被擋下 ──
+  const fetchResult = await evaluate(`fetch('https://blocked.example.invalid/x').then(() => 'ok', e => 'blocked:' + e.name)`);
+  check(fetchResult.startsWith('blocked'), `fetch() 被擋下（${fetchResult}）`);
+  const imgResult = await evaluate(`new Promise(r => { const i = new Image(); i.onload = () => r('loaded'); i.onerror = () => r('blocked'); i.src = 'https://blocked.example.invalid/p.png'; setTimeout(() => r('timeout'), 3000); })`);
+  check(imgResult === 'blocked', `遠端圖片被擋下（${imgResult}）`);
+
+  const externalRequests = events
+    .filter((e) => e.method === 'Network.requestWillBeSent')
+    .map((e) => e.params.request.url)
+    .filter((u) => /^(https?|wss?|ftp):/i.test(u) && !u.includes('blocked.example.invalid'));
+  check(externalRequests.length === 0, `頁面沒有其他對外請求${externalRequests.length ? '：' + externalRequests.join(', ') : ''}`);
+
+  // ── 網路層（webRequest）：即使繞過 CSP 直接導覽也會被取消 ──
+  const nav = await send('Page.navigate', { url: 'https://blocked.example.invalid/' });
+  const navErr = nav.result?.errorText ?? '';
+  check(/ERR_BLOCKED_BY_CLIENT|ERR_ABORTED/.test(navErr), `主框架導覽到 https 被擋下（${navErr || '無錯誤'}）`);
+
+  // ── 系統層：App 的所有程序沒有對外連線 ──
+  const pids = descendants(child.pid);
+  let lsof = '';
+  try {
+    lsof = execFileSync('lsof', ['-nP', '-a', '-p', pids.join(','), '-i'], { encoding: 'utf8' });
+  } catch {
+    lsof = '';
+  }
+  const external = lsof
+    .split('\n')
+    .slice(1)
+    .filter(Boolean)
+    .filter((l) => !/127\.0\.0\.1|\[::1\]|localhost/.test(l));
+  check(external.length === 0, `lsof：沒有對外網路連線${external.length ? '\n' + external.join('\n') : ''}`);
+} catch (e) {
+  console.error(e);
+  failures++;
+} finally {
+  child.kill();
+}
+
+// ── S3：結束後磁碟上不得留有信件內容 ──
+await sleep(1500);
+function* walk(dir, depth = 0) {
+  if (depth > 8) return;
+  let entries = [];
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const e of entries) {
+    const p = join(dir, e.name);
+    if (e.isDirectory()) yield* walk(p, depth + 1);
+    else if (e.isFile()) yield p;
+  }
+}
+const needles = ['chen@example.test', '第三季財報', 'evil.example.test', '您好，這是', 'invoice.pdf.exe'].flatMap((n) => [
+  Buffer.from(n, 'utf8'),
+  Buffer.from(n, 'utf16le'),
+]);
+const dirs = [
+  join(homedir(), 'Library/Application Support/msg-viewer'),
+  join(homedir(), 'Library/Application Support/MSG Viewer'),
+  join(homedir(), 'Library/Caches/local.msgviewer.app'),
+  tmpdir(),
+].filter(existsSync);
+const leaks = [];
+for (const d of dirs) {
+  for (const f of walk(d)) {
+    try {
+      if (statSync(f).size > 64 * 1024 * 1024) continue;
+      const data = readFileSync(f);
+      if (needles.some((n) => data.includes(n))) leaks.push(f);
+    } catch {
+      /* 無法讀取（權限或已刪除）略過 */
+    }
+  }
+}
+check(leaks.length === 0, `結束後 userData／暫存目錄無信件內容殘留${leaks.length ? '：\n' + leaks.join('\n') : ''}`);
+
+if (stderr.trim() && failures) console.error('--- electron stderr ---\n' + stderr.slice(-2000));
+console.log(failures ? `\n${failures} 項失敗` : '\n全部通過');
+process.exit(failures ? 1 : 0);
