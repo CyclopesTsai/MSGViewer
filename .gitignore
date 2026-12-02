@@ -15,3 +15,6 @@ release/
 # 不得提交真實信件；測試 fixtures 例外（需人工審核）
 *.msg
 !test/fixtures/*.msg
+
+# 本機開發設定
+.claude/launch.json

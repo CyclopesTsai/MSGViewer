@@ -1,0 +1,104 @@
+{
+  "name": "msg-viewer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "離線、本機執行的 Outlook .msg 檢視器（macOS）",
+  "license": "UNLICENSED",
+  "main": "dist/electron/main.js",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "dependencies": {
+    "@kenjiuno/msgreader": "1.29.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "cfb": "1.2.2",
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0",
+    "esbuild": "0.28.2",
+    "jsdom": "29.1.1",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "build:web": "node scripts/build.mjs web",
+    "build:electron": "node scripts/build.mjs electron",
+    "build:cli": "node scripts/build.mjs cli",
+    "start": "node scripts/build.mjs electron && electron .",
+    "dump": "node scripts/build.mjs cli && node dist/cli/msg-dump.cjs",
+    "fixtures": "node scripts/build.mjs fixtures",
+    "test": "vitest run",
+    "typecheck": "tsc -p .",
+    "check": "tsc -p . && vitest run",
+    "dist": "node scripts/build.mjs electron && electron-builder --mac --universal",
+    "dist:arm64": "node scripts/build.mjs electron && electron-builder --mac --arm64",
+    "audit:prod": "npm audit --omit=dev",
+    "e2e": "node scripts/build.mjs electron && node scripts/e2e-electron.mjs"
+  },
+  "build": {
+    "appId": "local.msgviewer.app",
+    "productName": "MSG Viewer",
+    "copyright": "MSG Viewer",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/electron/**/*",
+      "package.json",
+      "!node_modules/**/*"
+    ],
+    "asar": true,
+    "electronLanguages": [
+      "zh_TW",
+      "en"
+    ],
+    "publish": null,
+    "npmRebuild": false,
+    "fileAssociations": [
+      {
+        "ext": "msg",
+        "name": "Outlook Message",
+        "role": "Viewer",
+        "mimeType": "application/vnd.ms-outlook"
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.productivity",
+      "minimumSystemVersion": "13.0",
+      "hardenedRuntime": true,
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "extendInfo": {
+        "LSFileQuarantineEnabled": true
+      },
+      "identity": "-"
+    },
+    "electronFuses": {
+      "runAsNode": false,
+      "enableCookieEncryption": true,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "grantFileProtocolExtraPrivileges": false
+    }
+  },
+  "author": {
+    "name": "MSG Viewer contributors"
+  }
+}
