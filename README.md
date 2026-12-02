@@ -22,11 +22,13 @@
 
 | | v0.1 單檔 HTML | v1.0 Electron App |
 |---|---|---|
-| 檔案 | `dist/web/msg-viewer.html`（約 100 KB，所有程式內嵌） | `release/MSG Viewer-<版本>-universal.dmg` |
+| 取得 | [Releases](https://github.com/CyclopesTsai/MSGViewer/releases) 的 `MSG-Viewer-<版本>-web.html`，或線上版 <https://cyclopestsai.github.io/MSGViewer/> | [Releases](https://github.com/CyclopesTsai/MSGViewer/releases) 的 `MSG-Viewer-<版本>-universal.dmg` |
 | 使用 | 以瀏覽器開啟該 HTML 檔，拖入 `.msg` | 安裝後雙擊 `.msg` 或拖入視窗 |
 | 網路防護 | 頁面 CSP（`connect-src 'none'`、`img-src data:`…） | CSP ＋ 網路層封鎖 ＋ 記憶體內 session |
 
 兩版共用 `src/core/`（解析、清理）與 `src/ui/`（介面），只有外殼不同。
+
+> **線上版與下載版**：兩者是同一個檔案，信件都只在你的瀏覽器裡解析（CSP 禁止一切對外連線）。差別在於線上版每次開啟都會從 GitHub Pages 載入程式，等於信任網站上的程式沒有被竄改；下載版則固定不變，可以比對 Release 附的 `SHA256SUMS.txt`。處理機密信件建議用下載版或 App。
 
 ## 建置
 
@@ -50,6 +52,22 @@ npm run audit:prod      # 檢查執行期依賴
 ```
 
 建置過程（`npm ci`、`electron-builder` 下載 Electron）需要網路；**App 執行時完全不連網**。
+
+## CI／自動發版
+
+- **CI**（`.github/workflows/ci.yml`）：每次推送到 `main` 與每個 PR，在 macOS 上跑型別檢查、單元測試、執行期依賴稽核與 Electron 端對端測試。
+- **發版**（`.github/workflows/release.yml`）：推送 `v*` tag（必須與 `package.json` 的版本相同）時，會建置 universal `.dmg`，對打包後的 App 再跑一次端對端測試，然後：
+  - 建立 GitHub Release，附上 `.dmg`、單檔網頁版 `.html` 與 `SHA256SUMS.txt`
+  - 把網頁版部署到 GitHub Pages
+
+  ```bash
+  npm version patch      # 或 minor / major：更新版本、commit 並建立 tag
+  git push --follow-tags
+  ```
+
+  在 Actions 頁面手動「Run workflow」只會建置並保留 artifact，不會發版。
+
+- **正式簽章與公證**（選用）：在 repository secrets 設定 `CSC_LINK`（Developer ID Application 憑證 .p12 的 base64）、`CSC_KEY_PASSWORD`，以及公證用的 `APPLE_API_KEY_P8`（.p8 內容）、`APPLE_API_KEY_ID`、`APPLE_API_ISSUER`。沒有設定時使用 ad-hoc 簽章。
 
 ### 關於 Gatekeeper
 
@@ -128,6 +146,7 @@ test/
 ├─ fixtures/             # 自製測試 .msg（由 test/helpers/fixtures.ts 產生）
 ├─ helpers/msgBuilder.ts # 依 MS-OXMSG 產生 .msg 的測試工具
 └─ *.test.ts
+build/                   # App icon（icon.svg 為原始檔）
 scripts/
 ├─ build.mjs             # esbuild 建置
 ├─ e2e-electron.mjs      # Electron 端對端測試

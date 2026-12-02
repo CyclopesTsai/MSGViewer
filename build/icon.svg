@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- MSG Viewer app icon：信封＋盾牌（信件只在本機安全處理）。依 macOS 圖示格線：824×824 圓角方塊置中 -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4C8DF6"/>
+      <stop offset="1" stop-color="#1C3F94"/>
+    </linearGradient>
+    <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.18"/>
+      <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#E3E9F3"/>
+    </linearGradient>
+    <linearGradient id="shield" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3DDC97"/>
+      <stop offset="1" stop-color="#0E9F6E"/>
+    </linearGradient>
+    <filter id="tile-shadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#000000" flood-opacity="0.30"/>
+    </filter>
+    <filter id="drop" x="-15%" y="-15%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#0A1A4A" flood-opacity="0.35"/>
+    </filter>
+  </defs>
+
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)" filter="url(#tile-shadow)"/>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#gloss)"/>
+
+  <!-- 信封 -->
+  <g filter="url(#drop)">
+    <rect x="214" y="306" width="566" height="392" rx="48" fill="url(#paper)"/>
+    <path d="M266 668 L446 520 M728 668 L548 520" stroke="#C5D0E0" stroke-width="22" stroke-linecap="round" fill="none"/>
+    <path d="M244 344 L497 548 Q512 560 527 548 L750 344" stroke="#8FA1BC" stroke-width="30" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  </g>
+
+  <!-- 盾牌＋勾 -->
+  <g filter="url(#drop)" transform="translate(606 528)">
+    <path d="M128 0 C170 26 216 38 256 38 L256 150 C256 236 200 290 128 322 C56 290 0 236 0 150 L0 38 C40 38 86 26 128 0 Z"
+          fill="url(#shield)" stroke="#FFFFFF" stroke-width="16" stroke-linejoin="round"/>
+    <path d="M70 160 L112 202 L190 120" stroke="#FFFFFF" stroke-width="30" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  </g>
+</svg>
