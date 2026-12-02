@@ -1,0 +1,17 @@
+# 規格文件（不納入版控）
+SPEC.md
+
+# 本機設定
+.claude/settings.local.json
+.DS_Store
+
+# 相依與建置產物
+node_modules/
+dist/
+out/
+release/
+*.log
+
+# 不得提交真實信件；測試 fixtures 例外（需人工審核）
+*.msg
+!test/fixtures/*.msg
