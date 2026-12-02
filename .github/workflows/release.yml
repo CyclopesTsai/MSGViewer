@@ -1,7 +1,7 @@
 # 自動發版（macOS universal：Apple Silicon + Intel）。
 #   - 推送 v0.2.0 這類 tag（必須與 package.json 的 "version" 相同）：
 #     建置 → 測試 → 對打包後的 App 跑端對端測試 → 建立 GitHub Release，附上
-#     .dmg、單檔網頁版 .html 與 SHA256SUMS.txt，並把網頁版部署到 GitHub Pages。
+#     .dmg、單檔網頁版 .html 與 SHA256SUMS.txt；完成後 pages.yml 會把網頁版部署到 GitHub Pages。
 #     最簡單的做法：npm version minor && git push --follow-tags
 #   - 在 Actions 頁面按「Run workflow」：只建置並保留為可下載的 artifact，不發版。
 # 預設為 ad-hoc 簽章；設定 repository secrets 後自動改用 Developer ID 簽章與公證（見 README）。
@@ -122,29 +122,3 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --title "MSG Viewer ${GITHUB_REF_NAME#v}" \
             --generate-notes
-
-  pages:
-    # 網頁版部署到 GitHub Pages（與 Release 附件的 .html 是同一個檔案）
-    if: startsWith(github.ref, 'refs/tags/')
-    needs: [macos]
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
-    steps:
-      - uses: actions/download-artifact@v5
-        with:
-          name: MSG-Viewer-macOS
-          path: dist
-      - name: Prepare the site
-        run: |
-          mkdir site
-          cp dist/MSG-Viewer-*-web.html site/index.html
-      - uses: actions/upload-pages-artifact@v4
-        with:
-          path: site
-      - id: deploy
-        uses: actions/deploy-pages@v4

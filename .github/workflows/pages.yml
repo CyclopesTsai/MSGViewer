@@ -1,0 +1,62 @@
+# 把 Release 附件中的單檔網頁版部署到 GitHub Pages。
+#   - Release workflow 由 v* tag 觸發並成功後自動執行，部署該版本
+#   - 也可在 Actions 頁面手動執行，指定要部署的版本（預設為最新 Release）
+# 部署的檔案就是 Release 附件本身，並先以 SHA256SUMS.txt 驗證。
+name: Pages
+
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 要部署的版本 tag（留空為最新 Release）
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       startsWith(github.event.workflow_run.head_branch, 'v'))
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the web version from the Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || inputs.tag }}
+        run: |
+          if [ -z "$TAG" ]; then
+            TAG="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+          fi
+          echo "Deploying $TAG"
+          mkdir dl site
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir dl \
+            --pattern 'MSG-Viewer-*-web.html' --pattern 'SHA256SUMS.txt'
+          (cd dl && grep -- '-web.html$' SHA256SUMS.txt | sha256sum --check)
+          cp dl/MSG-Viewer-*-web.html site/index.html
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

@@ -58,7 +58,7 @@ npm run audit:prod      # 檢查執行期依賴
 - **CI**（`.github/workflows/ci.yml`）：每次推送到 `main` 與每個 PR，在 macOS 上跑型別檢查、單元測試、執行期依賴稽核與 Electron 端對端測試。
 - **發版**（`.github/workflows/release.yml`）：推送 `v*` tag（必須與 `package.json` 的版本相同）時，會建置 universal `.dmg`，對打包後的 App 再跑一次端對端測試，然後：
   - 建立 GitHub Release，附上 `.dmg`、單檔網頁版 `.html` 與 `SHA256SUMS.txt`
-  - 把網頁版部署到 GitHub Pages
+  - 接著 `pages.yml` 把該 Release 的網頁版（以 SHA256SUMS 驗證後）部署到 GitHub Pages；也可在 Actions 頁面手動重新部署指定版本
 
   ```bash
   npm version patch      # 或 minor / major：更新版本、commit 並建立 tag
