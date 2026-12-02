@@ -26,8 +26,17 @@ const check = (cond, label) => {
   if (!cond) failures++;
 };
 
-// 可指定已打包的 App：node scripts/e2e-electron.mjs "release/mac-universal/MSG Viewer.app"
-const appArg = process.argv[2];
+// 可指定已打包的 App：
+//   node scripts/e2e-electron.mjs "release/0.1.0/mac-arm64/MSG Viewer.app"
+//   node scripts/e2e-electron.mjs --packaged   # 自動找 release/<版本>/ 中符合本機架構的 App
+function findPackagedApp() {
+  const version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;
+  const dir = process.arch === 'arm64' ? 'mac-arm64' : 'mac';
+  const app = join(root, 'release', version, dir, 'MSG Viewer.app');
+  if (!existsSync(app)) throw new Error(`找不到 ${app}，請先執行 npm run dist`);
+  return app;
+}
+const appArg = process.argv[2] === '--packaged' ? findPackagedApp() : process.argv[2];
 const bin = appArg ? join(appArg, 'Contents/MacOS', appArg.split('/').pop().replace(/\.app$/, '')) : electronBin;
 const args = appArg ? [] : ['.'];
 const child = spawn(bin, [...args, `--remote-debugging-port=${PORT}`, '--remote-debugging-address=127.0.0.1'], {

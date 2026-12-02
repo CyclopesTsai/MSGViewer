@@ -8,8 +8,8 @@
 npm ci
 npm run check        # 型別檢查 + 單元測試（含 HTML 清理、遠端資源封鎖）
 npm run e2e          # 啟動未打包的 Electron，逐項驗證（見下）
-npm run dist         # 打包 universal .app / .dmg
-node scripts/e2e-electron.mjs "release/mac-universal/MSG Viewer.app"   # 對打包後的 App 再跑一次
+npm run dist         # 打包 arm64 與 x64 的 .app / .dmg
+npm run e2e:packaged # 對打包後、符合本機架構的 App 再跑一次
 npm run audit:prod   # 執行期依賴無已知弱點
 ```
 

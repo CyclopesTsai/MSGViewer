@@ -1,7 +1,7 @@
-# 自動發版（macOS universal：Apple Silicon + Intel）。
+# 自動發版（macOS：Apple Silicon arm64 與 Intel x64 各一個 dmg）。
 #   - 推送 v0.2.0 這類 tag（必須與 package.json 的 "version" 相同）：
 #     建置 → 測試 → 對打包後的 App 跑端對端測試 → 建立 GitHub Release，附上
-#     .dmg、單檔網頁版 .html 與 SHA256SUMS.txt；完成後 pages.yml 會把網頁版部署到 GitHub Pages。
+#     arm64／x64 兩個 .dmg、單檔網頁版 .html 與 SHA256SUMS.txt；完成後 pages.yml 會把網頁版部署到 GitHub Pages。
 #     最簡單的做法：npm version minor && git push --follow-tags
 #   - 在 Actions 頁面按「Run workflow」：只建置並保留為可下載的 artifact，不發版。
 # 預設為 ad-hoc 簽章；設定 repository secrets 後自動改用 Developer ID 簽章與公證（見 README）。
@@ -17,6 +17,7 @@ permissions:
 
 jobs:
   macos:
+    # Apple Silicon runner；Intel (x64) 的 dmg 也在這裡建置（沒有原生模組）
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
@@ -63,21 +64,30 @@ jobs:
             echo "APPLE_API_ISSUER=$APPLE_API_ISSUER" >> "$GITHUB_ENV"
             echo "Notarization: on"
           fi
-      - name: Build the dmg (universal)
+      - name: Build the dmgs (arm64 + x64)
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: ${{ env.CSC_LINK != '' }}
         run: npm run dist
-      - name: Check the signature
+      - name: Check the signatures and architectures
         run: |
-          app="release/mac-universal/MSG Viewer.app"
-          codesign --verify --deep --strict --verbose=2 "$app"
-          lipo -archs "$app/Contents/MacOS/MSG Viewer"
-          if [ -n "${APPLE_API_KEY:-}" ]; then
-            # 已公證：Gatekeeper 接受，且 ticket 已 staple 到 App
-            spctl --assess --type execute --verbose=4 "$app"
-            xcrun stapler validate "$app"
-          fi
-      - name: E2E test the packaged app
+          check() {
+            app="$1"; arch="$2"
+            codesign --verify --deep --strict --verbose=2 "$app"
+            archs="$(lipo -archs "$app/Contents/MacOS/MSG Viewer")"
+            echo "$app: $archs"
+            if [ "$archs" != "$arch" ]; then
+              echo "::error::$app should be $arch but is $archs"
+              exit 1
+            fi
+            if [ -n "${APPLE_API_KEY:-}" ]; then
+              # 已公證：Gatekeeper 接受，且 ticket 已 staple 到 App
+              spctl --assess --type execute --verbose=4 "$app"
+              xcrun stapler validate "$app"
+            fi
+          }
+          check "$(ls -d release/*/mac-arm64/MSG\ Viewer.app)" arm64
+          check "$(ls -d release/*/mac/MSG\ Viewer.app)" x86_64
+      - name: E2E test the packaged app (arm64)
         run: npm run e2e:packaged
       - name: Upload E2E screenshot (on failure)
         if: failure()
@@ -90,14 +100,14 @@ jobs:
         run: |
           npm run build:web
           version="$(node -p "require('./package.json').version")"
-          cp dist/web/msg-viewer.html "release/MSG-Viewer-$version-web.html"
+          cp dist/web/msg-viewer.html "release/$version/MSG-Viewer-$version-web.html"
       - name: Keep the release files
         uses: actions/upload-artifact@v5
         with:
           name: MSG-Viewer-macOS
           path: |
-            release/MSG-Viewer-*.dmg
-            release/MSG-Viewer-*-web.html
+            release/*/MSG-Viewer-*.dmg
+            release/*/MSG-Viewer-*-web.html
           if-no-files-found: error
 
   publish:

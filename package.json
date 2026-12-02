@@ -35,9 +35,8 @@
     "check": "tsc -p . && vitest run",
     "verify": "npm run typecheck && npm test && npm run audit:prod",
     "e2e": "node scripts/build.mjs electron && node scripts/e2e-electron.mjs",
-    "e2e:packaged": "node scripts/e2e-electron.mjs \"release/mac-universal/MSG Viewer.app\"",
-    "dist": "node scripts/build.mjs electron && electron-builder --mac --universal",
-    "dist:arm64": "node scripts/build.mjs electron && electron-builder --mac --arm64",
+    "e2e:packaged": "node scripts/e2e-electron.mjs --packaged",
+    "dist": "node scripts/build.mjs electron && electron-builder --mac --publish never",
     "audit:prod": "npm audit --omit=dev"
   },
   "build": {
@@ -45,7 +44,7 @@
     "productName": "MSG Viewer",
     "copyright": "MSG Viewer",
     "directories": {
-      "output": "release",
+      "output": "release/${version}",
       "buildResources": "build"
     },
     "files": [
@@ -76,7 +75,8 @@
         {
           "target": "dmg",
           "arch": [
-            "universal"
+            "arm64",
+            "x64"
           ]
         }
       ],
