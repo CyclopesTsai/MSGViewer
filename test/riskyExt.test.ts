@@ -45,6 +45,11 @@ describe('fileName', () => {
     expect(safeFileName('C:\\Windows\\evil.exe')).toBe('evil.exe');
     expect(safeFileName('a:b*c?.txt')).toBe('a_b_c_.txt');
     expect(safeFileName('..')).toBe('attachment');
+    expect(safeFileName('CON')).toBe('_CON');
+    expect(safeFileName('nul.txt')).toBe('_nul.txt');
+    expect(safeFileName('com1.pdf')).toBe('_com1.pdf');
+    expect(safeFileName('console.txt')).toBe('console.txt');
+    expect(safeFileName('report. ')).toBe('report');
     expect(safeFileName('.hidden')).toBe('hidden');
     expect(safeFileName('x\u0000y\u202E.txt')).toBe('xy.txt');
     expect(new TextEncoder().encode(safeFileName('中'.repeat(200) + '.pdf')).length).toBeLessThanOrEqual(255);

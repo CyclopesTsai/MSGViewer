@@ -1,10 +1,12 @@
-# 自動發版（macOS，僅支援 Apple Silicon / arm64）。
+# 自動發版：macOS（僅 Apple Silicon / arm64）與 Windows（x64）。
 #   - 推送 v0.2.0 這類 tag（必須與 package.json 的 "version" 相同）：
-#     建置 → 測試 → 對打包後的 App 跑端對端測試 → 建立 GitHub Release，附上
-#     arm64 .dmg、單檔網頁版 .html 與 SHA256SUMS.txt；完成後 pages.yml 會把網頁版部署到 GitHub Pages。
+#     兩個平台各自建置 → 測試 → 對打包後的 App 跑端對端測試 → 都通過才建立 GitHub Release，附上
+#     arm64 .dmg、Windows 安裝版與免安裝版 .exe、單檔網頁版 .html 與 SHA256SUMS.txt；
+#     完成後 pages.yml 會把網頁版部署到 GitHub Pages。
 #     最簡單的做法：npm version minor && git push --follow-tags
 #   - 在 Actions 頁面按「Run workflow」：只建置並保留為可下載的 artifact，不發版。
-# 預設為 ad-hoc 簽章；設定 repository secrets 後自動改用 Developer ID 簽章與公證（見 README）。
+# macOS 預設為 ad-hoc 簽章；設定 repository secrets 後自動改用 Developer ID 簽章與公證（見 README）。
+# Windows 目前不簽章（第一次執行時 SmartScreen 會提示，見 README）。
 name: Release
 
 on:
@@ -109,10 +111,70 @@ jobs:
             release/*/MSG-Viewer-*-web.html
           if-no-files-found: error
 
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Tag matches package.json version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          version="v$(node -p "require('./package.json').version")"
+          if [ "$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $version"
+            exit 1
+          fi
+      - name: Version (only release/<version>/ is uploaded)
+        run: echo "VERSION=$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
+      - name: Install (also downloads the Electron binary)
+        run: npm ci
+      - name: Type check, unit tests, runtime dependency audit
+        run: npm run verify
+      - name: Build the installer and the portable exe (x64)
+        run: npm run dist:win
+      - name: Check the files and the architecture
+        run: |
+          ls -l "release/$VERSION"
+          for f in "release/$VERSION/MSG-Viewer-$VERSION-setup-x64.exe" \
+                   "release/$VERSION/MSG-Viewer-$VERSION-portable-x64.exe" \
+                   "release/$VERSION/win-unpacked/MSG Viewer.exe"; do
+            # PE 檔頭的 Machine 欄位：0x8664 = x64
+            node -e '
+              const b = require("fs").readFileSync(process.argv[1]);
+              const machine = b.readUInt16LE(b.readUInt32LE(0x3c) + 4);
+              console.log(process.argv[1], "machine 0x" + machine.toString(16));
+              if (machine !== 0x8664) process.exit(1);
+            ' "$f"
+          done
+      - name: E2E test the packaged app
+        run: npm run e2e:packaged
+      - name: Upload E2E screenshot (on failure)
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: e2e-screenshot-packaged-windows
+          path: dist/e2e/
+          if-no-files-found: ignore
+      - name: Keep the release files
+        uses: actions/upload-artifact@v5
+        with:
+          name: MSG-Viewer-Windows
+          path: |
+            release/${{ env.VERSION }}/MSG-Viewer-*-setup-x64.exe
+            release/${{ env.VERSION }}/MSG-Viewer-*-portable-x64.exe
+          if-no-files-found: error
+
   publish:
-    # 所有測試通過後才建立 Release
+    # 兩個平台的測試都通過後才建立 Release
     if: startsWith(github.ref, 'refs/tags/')
-    needs: [macos]
+    needs: [macos, windows]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v5
@@ -123,11 +185,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # 不依賴 artifact 內的目錄結構：全部攤平到 out/，並確認 dmg 與網頁版都在
+          # 不依賴 artifact 內的目錄結構：全部攤平到 out/，並確認每個平台的檔案都在
           mkdir out
           find dist -type f -name 'MSG-Viewer-*' -exec cp {} out/ \;
           cd out
-          for pattern in 'MSG-Viewer-*-arm64.dmg' 'MSG-Viewer-*-web.html'; do
+          for pattern in 'MSG-Viewer-*-arm64.dmg' 'MSG-Viewer-*-setup-x64.exe' 'MSG-Viewer-*-portable-x64.exe' 'MSG-Viewer-*-web.html'; do
             if ! compgen -G "$pattern" > /dev/null; then
               echo "::error::Missing release file: $pattern"
               exit 1

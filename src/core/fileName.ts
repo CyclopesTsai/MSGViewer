@@ -10,6 +10,8 @@ export function safeFileName(name: string, fallback = 'attachment'): string {
   n = n.replace(/[:*?"<>|]/g, '_').trim();
   n = n.replace(/^\.+/, '').replace(/[. ]+$/, '');
   if (n === '' || n === '.' || n === '..') n = fallback;
+  // Windows 保留的裝置名稱（CON、NUL、COM1、LPT1…，含副檔名也算）不能當檔名
+  if (/^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(\.|$)/i.test(n)) n = `_${n}`;
   // 檔名上限 255 bytes（以 UTF-8 計），保留副檔名
   const enc = new TextEncoder();
   if (enc.encode(n).length > 255) {

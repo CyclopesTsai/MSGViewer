@@ -6,18 +6,22 @@
 // 2. 透過 CDP 把 test/fixtures/*.msg 以模擬拖放的方式載入
 // 3. 檢查畫面、HTML 檢視的清理結果
 // 4. 驗證對外請求被擋下（fetch、圖片、頁面導覽）
-// 5. 用 lsof 確認 App 的所有程序沒有任何對外 TCP/UDP 連線
+// 5. 確認 App 的所有程序沒有任何對外 TCP/UDP 連線（macOS：lsof；Windows：netstat）
+// 6. 關閉視窗後 App 結束，且 userData／暫存目錄沒有信件內容殘留
+//
+// macOS 與 Windows 都可執行（CI 兩個平台都會跑）。
 import { spawn, execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, readdirSync, existsSync, statSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const electronBin = require('electron');
 const PORT = 9333;
+const isWin = process.platform === 'win32';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let failures = 0;
@@ -28,16 +32,19 @@ const check = (cond, label) => {
 
 // 可指定已打包的 App：
 //   node scripts/e2e-electron.mjs "release/0.1.0/mac-arm64/MSG Viewer.app"
-//   node scripts/e2e-electron.mjs --packaged   # 自動找 release/<版本>/ 中符合本機架構的 App
+//   node scripts/e2e-electron.mjs "release/0.1.0/win-unpacked/MSG Viewer.exe"
+//   node scripts/e2e-electron.mjs --packaged   # 自動找 release/<版本>/ 中符合本機平台的 App
 function findPackagedApp() {
   const version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;
-  const dir = process.arch === 'arm64' ? 'mac-arm64' : 'mac';
-  const app = join(root, 'release', version, dir, 'MSG Viewer.app');
-  if (!existsSync(app)) throw new Error(`找不到 ${app}，請先執行 npm run dist`);
+  const app = isWin
+    ? join(root, 'release', version, 'win-unpacked', 'MSG Viewer.exe')
+    : join(root, 'release', version, process.arch === 'arm64' ? 'mac-arm64' : 'mac', 'MSG Viewer.app');
+  if (!existsSync(app)) throw new Error(`找不到 ${app}，請先執行 ${isWin ? 'npm run dist:win' : 'npm run dist'}`);
   return app;
 }
 const appArg = process.argv[2] === '--packaged' ? findPackagedApp() : process.argv[2];
-const bin = appArg ? join(appArg, 'Contents/MacOS', appArg.split('/').pop().replace(/\.app$/, '')) : electronBin;
+// macOS 的 .app 是資料夾，執行檔在 Contents/MacOS/ 裡；Windows 直接執行 .exe
+const bin = !appArg ? electronBin : /\.app$/.test(appArg) ? join(appArg, 'Contents/MacOS', basename(appArg, '.app')) : appArg;
 const args = appArg ? [] : ['.'];
 // 獨立的 userData：不和使用者正在執行的 App 搶單一執行個體鎖，也方便檢查殘留
 const userDataDir = mkdtempSync(join(tmpdir(), 'msgviewer-e2e-'));
@@ -90,7 +97,31 @@ function connect(wsUrl) {
   return new Promise((resolve) => (ws.onopen = () => resolve({ ws, send, evaluate, events })));
 }
 
+/** App 主程序與其所有子程序（renderer、GPU、utility…）的 PID */
 function descendants(pid) {
+  if (isWin) {
+    const ps = execFileSync(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId)" }'],
+      { encoding: 'utf8' },
+    );
+    const children = new Map();
+    for (const line of ps.split(/\r?\n/)) {
+      const [p, parent] = line.trim().split(/\s+/).map(Number);
+      if (!p) continue;
+      if (!children.has(parent)) children.set(parent, []);
+      children.get(parent).push(p);
+    }
+    const out = [];
+    const queue = [pid];
+    while (queue.length) {
+      const p = queue.shift();
+      if (out.includes(p)) continue;
+      out.push(p);
+      queue.push(...(children.get(p) ?? []));
+    }
+    return out;
+  }
   const out = [pid];
   try {
     const kids = execFileSync('pgrep', ['-P', String(pid)], { encoding: 'utf8' }).trim().split('\n').filter(Boolean);
@@ -99,6 +130,33 @@ function descendants(pid) {
     /* 沒有子程序 */
   }
   return out;
+}
+
+/** 這些程序開著的 socket 中，不是只連本機（127.0.0.1／::1）的那些 */
+function externalSockets(pids) {
+  if (isWin) {
+    // netstat -ano：「協定 本機位址 外部位址 [狀態] PID」，UDP 沒有狀態欄
+    const loopback = (a) => /^(127\.\d+\.\d+\.\d+|\[::1\]):\d+$/.test(a);
+    const wildcard = (a) => /^(0\.0\.0\.0:0|\[::\]:0|\*:\*)$/.test(a);
+    const pidSet = new Set(pids.map(String));
+    return execFileSync('netstat', ['-ano'], { encoding: 'utf8' })
+      .split(/\r?\n/)
+      .map((l) => l.trim().split(/\s+/))
+      .filter((f) => /^(TCP|UDP)$/.test(f[0]) && pidSet.has(f[f.length - 1]))
+      .filter((f) => !(loopback(f[1]) && (loopback(f[2]) || wildcard(f[2]))))
+      .map((f) => f.join(' '));
+  }
+  let lsof = '';
+  try {
+    lsof = execFileSync('lsof', ['-nP', '-a', '-p', pids.join(','), '-i'], { encoding: 'utf8' });
+  } catch {
+    lsof = '';
+  }
+  return lsof
+    .split('\n')
+    .slice(1)
+    .filter(Boolean)
+    .filter((l) => !/127\.0\.0\.1|\[::1\]|localhost/.test(l));
 }
 
 try {
@@ -189,18 +247,11 @@ try {
 
   // ── 系統層：App 的所有程序沒有對外連線 ──
   const pids = descendants(child.pid);
-  let lsof = '';
-  try {
-    lsof = execFileSync('lsof', ['-nP', '-a', '-p', pids.join(','), '-i'], { encoding: 'utf8' });
-  } catch {
-    lsof = '';
-  }
-  const external = lsof
-    .split('\n')
-    .slice(1)
-    .filter(Boolean)
-    .filter((l) => !/127\.0\.0\.1|\[::1\]|localhost/.test(l));
-  check(external.length === 0, `lsof：沒有對外網路連線${external.length ? '\n' + external.join('\n') : ''}`);
+  const external = externalSockets(pids);
+  check(
+    external.length === 0,
+    `${isWin ? 'netstat' : 'lsof'}：${pids.length} 個程序都沒有對外網路連線${external.length ? '\n' + external.join('\n') : ''}`,
+  );
 
   // ── 關閉最後一個視窗 → App 完全結束（macOS 也不常駐） ──
   const exited = new Promise((resolve) => child.once('exit', () => resolve(true)));
@@ -234,11 +285,17 @@ const needles = ['chen@example.test', '第三季財報', 'evil.example.test', '�
   Buffer.from(n, 'utf8'),
   Buffer.from(n, 'utf16le'),
 ]);
+const appData = process.env.APPDATA ?? join(homedir(), 'AppData/Roaming');
+const localAppData = process.env.LOCALAPPDATA ?? join(homedir(), 'AppData/Local');
 const dirs = [
   userDataDir,
-  join(homedir(), 'Library/Application Support/msg-viewer'),
-  join(homedir(), 'Library/Application Support/MSG Viewer'),
-  join(homedir(), 'Library/Caches/local.msgviewer.app'),
+  ...(isWin
+    ? [join(appData, 'msg-viewer'), join(appData, 'MSG Viewer'), join(localAppData, 'msg-viewer'), join(localAppData, 'MSG Viewer')]
+    : [
+        join(homedir(), 'Library/Application Support/msg-viewer'),
+        join(homedir(), 'Library/Application Support/MSG Viewer'),
+        join(homedir(), 'Library/Caches/local.msgviewer.app'),
+      ]),
   tmpdir(),
 ].filter(existsSync);
 const leaks = [];
@@ -254,7 +311,12 @@ for (const d of dirs) {
   }
 }
 check(leaks.length === 0, `結束後 userData／暫存目錄無信件內容殘留${leaks.length ? '：\n' + leaks.join('\n') : ''}`);
-rmSync(userDataDir, { recursive: true, force: true });
+// Windows 上子程序可能晚一點才釋放檔案，刪不掉就留給系統清暫存
+try {
+  rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+} catch {
+  /* 留給系統清理暫存目錄 */
+}
 
 if (stderr.trim() && failures) console.error('--- electron stderr ---\n' + stderr.slice(-2000));
 console.log(failures ? `\n${failures} 項失敗` : '\n全部通過');

@@ -1,5 +1,5 @@
 # 每次推送到 main 與每個 Pull Request：
-# 型別檢查、單元測試、執行期依賴稽核，再於 macOS 跑 Electron 端對端測試
+# 型別檢查、單元測試、執行期依賴稽核，再於 macOS 與 Windows 跑 Electron 端對端測試
 # （含「零對外連線」與「結束後無信件殘留」驗證，見 scripts/check-no-network.md）。
 name: CI
 
@@ -38,5 +38,31 @@ jobs:
         uses: actions/upload-artifact@v5
         with:
           name: e2e-screenshot
+          path: dist/e2e/
+          if-no-files-found: ignore
+
+  verify-windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install (also downloads the Electron binary)
+        run: npm ci
+      - name: Type check, unit tests, runtime dependency audit
+        run: npm run verify
+      - name: E2E test (Electron, no-network and no-leftover checks)
+        run: npm run e2e
+      - name: Upload E2E screenshot
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: e2e-screenshot-windows
           path: dist/e2e/
           if-no-files-found: ignore

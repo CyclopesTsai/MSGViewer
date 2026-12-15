@@ -208,6 +208,22 @@ async function showOpenDialog(win: BrowserWindow): Promise<OpenedFilePayload[]> 
   return readFiles(result.filePaths);
 }
 
+// ───────────── 另存檔案 ─────────────
+
+/**
+ * 寫出附件。Windows 另外加上「來自網際網路」標記（Mark of the Web，
+ * NTFS 的 Zone.Identifier 資料流，ZoneId=3），開啟時 SmartScreen／Office
+ * 會照網路下載的檔案處理（受保護的檢視），作用同 macOS 的隔離屬性
+ * （Info.plist 的 LSFileQuarantineEnabled）。不支援資料流的磁碟（FAT32、
+ * 網路磁碟）寫不進標記時略過，不影響存檔本身。
+ */
+async function writeAttachment(file: string, data: Uint8Array, flag: 'w' | 'wx'): Promise<void> {
+  await writeFile(file, data, { flag });
+  if (process.platform === 'win32') {
+    await writeFile(`${file}:Zone.Identifier`, '[ZoneTransfer]\r\nZoneId=3\r\n').catch(() => {});
+  }
+}
+
 // ───────────── IPC（僅三個 invoke 通道）─────────────
 
 function senderWindow(event: IpcMainInvokeEvent): BrowserWindow {
@@ -237,7 +253,7 @@ function registerIpc(): void {
       properties: ['createDirectory', 'showOverwriteConfirmation'],
     });
     if (result.canceled || !result.filePath) return false;
-    await writeFile(result.filePath, bytes);
+    await writeAttachment(result.filePath, bytes, 'w');
     return true;
   });
 
@@ -261,7 +277,7 @@ function registerIpc(): void {
     for (const f of files) {
       const name = uniqueFileName(f.fileName, taken);
       // 'wx'：檔案已存在就失敗，絕不覆寫
-      await writeFile(path.join(dir, name), f.data, { flag: 'wx' });
+      await writeAttachment(path.join(dir, name), f.data, 'wx');
       saved++;
     }
     return saved;
@@ -309,6 +325,8 @@ function buildMenu(): void {
         { type: 'separator' },
         { label: '關閉分頁', accelerator: 'CmdOrCtrl+W', click: () => sendMenu('close-tab') },
         { label: '關閉視窗', accelerator: 'Shift+CmdOrCtrl+W', role: 'close' },
+        // Windows：沒有 App 選單，「結束」放在檔案選單
+        ...(isMac ? [] : [{ type: 'separator' as const }, { role: 'quit' as const, label: '結束' }]),
       ],
     },
     {

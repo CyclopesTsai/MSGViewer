@@ -6,6 +6,9 @@ import { h, clear } from './dom';
 import type { Host, OpenedFile, SaveItem } from './host';
 import iconUrl from '../../build/icon-64.png';
 
+/** 快捷鍵提示：Mac 顯示 ⌘O，其他平台（Windows 等）顯示 Ctrl+O */
+const OPEN_SHORTCUT = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? '⌘O' : 'Ctrl+O';
+
 const ENCODINGS: [string, string][] = [
   ['', '自動'],
   ['big5', '繁體中文（Big5）'],
@@ -67,7 +70,7 @@ export class App {
     this.root = mount;
     clear(this.root);
 
-    const openBtn = h('button', { class: 'btn primary', onclick: () => void this.openViaPicker(), title: '開啟 .msg（⌘O）' }, '開啟…');
+    const openBtn = h('button', { class: 'btn primary', onclick: () => void this.openViaPicker(), title: `開啟 .msg（${OPEN_SHORTCUT}）` }, '開啟…');
     this.tabBar = h('nav', { class: 'tabs', role: 'tablist', 'aria-label': '已開啟的信件' });
     const toolbar = h(
       'header',
@@ -236,7 +239,7 @@ export class App {
       { class: 'empty' },
       h('img', { class: 'empty-icon', src: iconUrl, alt: '', width: 64, height: 64 }),
       h('h1', {}, '將 .msg 檔拖放到這裡'),
-      h('p', {}, '或按「開啟…」（⌘O）選擇檔案，可同時開啟多封。'),
+      h('p', {}, `或按「開啟…」（${OPEN_SHORTCUT}）選擇檔案，可同時開啟多封。`),
       h(
         'ul',
         { class: 'promises' },

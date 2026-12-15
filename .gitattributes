@@ -1,0 +1,6 @@
+# Windows 的 checkout 也維持 LF（測試與產生的測試信依賴原始換行），二進位檔不轉換
+* text=auto eol=lf
+*.msg binary
+*.png binary
+*.icns binary
+*.ico binary

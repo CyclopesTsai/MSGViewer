@@ -1,12 +1,12 @@
 # MSG Viewer
 
-離線、本機執行的 Outlook `.msg` 檢視器（macOS，Apple Silicon）。
+離線、本機執行的 Outlook `.msg` 檢視器（macOS Apple Silicon／Windows x64，另有單檔網頁版）。
 
 核心目標：**機密信件內容絕不離開使用者的電腦**——不連網、無遙測、無自動更新、信件內容不寫入暫存檔或日誌，而且這些都可以被驗證（見 [scripts/check-no-network.md](scripts/check-no-network.md)）。
 
 ## 功能
 
-- 開啟 `.msg`：拖放、`⌘O`、Finder「打開方式」（v1.0）；可同時開啟多封（分頁）
+- 開啟 `.msg`：拖放、`⌘O`／`Ctrl+O`、在 Finder 或檔案總管雙擊（v1.0）；可同時開啟多封（分頁）
 - 顯示寄件者、收件者（To／Cc／Bcc）、日期、主旨、內文、附件
 - 有 HTML 內文時預設以「HTML 檢視」顯示（白名單清理＋沙盒 iframe），可切換為純文字
 - 遠端圖片、樣式、字型、追蹤像素一律封鎖，並顯示封鎖數量
@@ -22,8 +22,8 @@
 
 | | v0.1 單檔 HTML | v1.0 Electron App |
 |---|---|---|
-| 取得 | [Releases](https://github.com/CyclopesTsai/MSGViewer/releases) 的 `MSG-Viewer-<版本>-web.html`，或線上版 <https://cyclopestsai.github.io/MSGViewer/> | [Releases](https://github.com/CyclopesTsai/MSGViewer/releases) 的 `MSG-Viewer-<版本>-arm64.dmg`（僅支援 Apple Silicon，macOS 13 以上） |
-| 使用 | 以瀏覽器開啟該 HTML 檔，拖入 `.msg` | 安裝後雙擊 `.msg` 或拖入視窗 |
+| 取得 | [Releases](https://github.com/CyclopesTsai/MSGViewer/releases) 的 `MSG-Viewer-<版本>-web.html`，或線上版 <https://cyclopestsai.github.io/MSGViewer/> | [Releases](https://github.com/CyclopesTsai/MSGViewer/releases) 的：<br>• macOS：`MSG-Viewer-<版本>-arm64.dmg`（僅支援 Apple Silicon，macOS 13 以上）<br>• Windows：`MSG-Viewer-<版本>-setup-x64.exe`（安裝版）或 `MSG-Viewer-<版本>-portable-x64.exe`（免安裝，直接執行）；Windows 10／11 x64 |
+| 使用 | 以瀏覽器開啟該 HTML 檔，拖入 `.msg` | 安裝後雙擊 `.msg` 或拖入視窗（免安裝版不會設定檔案關聯，請拖入或用「開啟…」） |
 | 網路防護 | 頁面 CSP（`connect-src 'none'`、`img-src data:`…） | CSP ＋ 網路層封鎖 ＋ 記憶體內 session |
 
 兩版共用 `src/core/`（解析、清理）與 `src/ui/`（介面），只有外殼不同。
@@ -38,14 +38,18 @@
 npm ci
 npm run build:web       # → dist/web/msg-viewer.html
 npm start               # 開發模式執行 Electron App
-npm run dist            # → release/<版本>/MSG-Viewer-<版本>-arm64.dmg
+npm run dist            # macOS → release/<版本>/MSG-Viewer-<版本>-arm64.dmg
+npm run dist:win        # Windows → release/<版本>/MSG-Viewer-<版本>-setup-x64.exe、-portable-x64.exe
 ```
+
+Windows 版請在 Windows 上建置（CI 用 `windows-latest`）。
 
 其他指令：
 
 ```bash
 npm run check           # 型別檢查 + 單元測試
-npm run e2e             # Electron 端對端測試（含無網路、無殘留驗證）
+npm run e2e             # Electron 端對端測試（含無網路、無殘留驗證；macOS 與 Windows 皆可跑）
+npm run e2e:packaged    # 對 release/<版本>/ 中打包好的 App 跑同一套測試
 npm run dump -- 信件.msg [--html] [--encoding big5]   # CLI：以 JSON 輸出解析結果
 npm run fixtures        # 重新產生 test/fixtures/*.msg（自製、無機密）
 npm run audit:prod      # 檢查執行期依賴
@@ -55,9 +59,12 @@ npm run audit:prod      # 檢查執行期依賴
 
 ## CI／自動發版
 
-- **CI**（`.github/workflows/ci.yml`）：每次推送到 `main` 與每個 PR，在 macOS 上跑型別檢查、單元測試、執行期依賴稽核與 Electron 端對端測試。
-- **發版**（`.github/workflows/release.yml`）：推送 `v*` tag（必須與 `package.json` 的版本相同）時，會在 Apple Silicon runner 上建置 arm64 `.dmg`，檢查簽章與架構，對打包後的 App 再跑一次端對端測試，然後：
-  - 建立 GitHub Release，附上 `.dmg`、單檔網頁版 `.html` 與 `SHA256SUMS.txt`
+- **CI**（`.github/workflows/ci.yml`）：每次推送到 `main` 與每個 PR，在 macOS 與 Windows 上各跑一次型別檢查、單元測試、執行期依賴稽核與 Electron 端對端測試。
+- **發版**（`.github/workflows/release.yml`）：推送 `v*` tag（必須與 `package.json` 的版本相同）時，兩個平台同時建置：
+  - macOS（Apple Silicon runner）：建置 arm64 `.dmg`，檢查簽章與架構
+  - Windows（`windows-latest`）：建置 x64 安裝版與免安裝版 `.exe`，檢查架構
+  - 兩邊都對打包後的 App 再跑一次端對端測試；全部通過後才：
+  - 建立 GitHub Release，附上 `.dmg`、兩個 `.exe`、單檔網頁版 `.html` 與 `SHA256SUMS.txt`
   - 接著 `pages.yml` 把該 Release 的網頁版（以 SHA256SUMS 驗證後）部署到 GitHub Pages；也可在 Actions 頁面手動重新部署指定版本
 
   ```bash
@@ -69,7 +76,7 @@ npm run audit:prod      # 檢查執行期依賴
 
 - **正式簽章與公證**（選用）：在 repository secrets 設定 `CSC_LINK`（Developer ID Application 憑證 .p12 的 base64）、`CSC_KEY_PASSWORD`，以及公證用的 `APPLE_API_KEY_P8`（.p8 內容）、`APPLE_API_KEY_ID`、`APPLE_API_ISSUER`。沒有設定時使用 ad-hoc 簽章。
 
-### 關於 Gatekeeper
+### 關於 Gatekeeper（macOS）
 
 App 只做 ad-hoc 簽章，沒有經過 Apple 公證。第一次開啟時：
 
@@ -83,6 +90,16 @@ xattr -dr com.apple.quarantine "/Applications/MSG Viewer.app"
 ```
 
 最安全的做法是自己從原始碼建置（上面的 `npm ci && npm run dist`），建置流程可重現、可審查。有 Apple Developer 帳號的話，把 `package.json` 的 `build.mac.identity` 改成你的簽章身分即可正式簽章與公證。
+
+### 關於 SmartScreen（Windows）
+
+Windows 版沒有程式碼簽章。第一次執行時若出現「Windows 已保護您的電腦」，按「其他資訊」→「仍要執行」。可先比對 Release 附的 `SHA256SUMS.txt`：
+
+```powershell
+Get-FileHash .\MSG-Viewer-<版本>-setup-x64.exe -Algorithm SHA256
+```
+
+安裝版裝在使用者自己的資料夾（不需要系統管理員權限），可選擇安裝位置，會建立桌面與開始功能表捷徑，並把 `.msg` 關聯到 MSG Viewer；從「設定 → 應用程式」解除安裝。免安裝版不需安裝、不設定檔案關聯（執行時會先解壓到暫存資料夾再啟動，所以開啟稍慢）。
 
 ## 安全設計
 
@@ -105,13 +122,14 @@ xattr -dr com.apple.quarantine "/Applications/MSG Viewer.app"
 - 頁面從自訂的 `app://viewer/` 協定載入，回應標頭與 meta 都帶 CSP
 - `webRequest.onBeforeRequest` 取消所有非 `app:`／`data:` 的請求（http、https、ws、wss、ftp、file…）
 - `setWindowOpenHandler` 一律拒絕；`will-navigate`／`will-frame-navigate` 禁止離開本機頁面（信件 iframe 只允許 `about:srcdoc`）
-- 關閉最後一個視窗即完全結束 App（macOS 也不在背景常駐），信件資料隨程序一併釋放
+- 關閉最後一個視窗即完全結束 App（macOS 也不在背景常駐；Windows 沒有系統匣圖示），信件資料隨程序一併釋放
 - 使用記憶體內 session；拒絕所有權限要求（剪貼簿寫入除外，供「複製網址」使用）；停用拼字檢查與下載
 - 不含 `electron-updater`、crashReporter、Sentry、Analytics
 - Electron fuses：停用 `RunAsNode`、`NODE_OPTIONS`、`--inspect`，啟用 asar 完整性驗證、只從 asar 載入
-- `LSFileQuarantineEnabled`：另存的附件帶有隔離屬性，開啟時 Gatekeeper 會再檢查一次
+- 另存的附件標記為「來自網際網路」：macOS 由 `LSFileQuarantineEnabled` 加上隔離屬性，開啟時 Gatekeeper 會再檢查一次；Windows 寫入 `Zone.Identifier`（Mark of the Web，`ZoneId=3`），開啟時 SmartScreen 會檢查、Office 文件以「受保護的檢視」開啟
+- 另存檔名去除路徑與 Windows 不允許的字元，`CON`、`NUL`、`COM1` 等保留名稱前面加上 `_`
 
-**IPC**（`src/electron/preload.ts`）：只暴露 `openFile`、`saveAttachment`、`saveAllAttachments` 三個 invoke 通道，加上兩個由主程序推送的事件（Finder 開檔、選單指令）。主程序會驗證呼叫來源與參數，另存的檔名一律經過 `safeFileName()` 去除路徑。
+**IPC**（`src/electron/preload.ts`）：只暴露 `openFile`、`saveAttachment`、`saveAllAttachments` 三個 invoke 通道，加上兩個由主程序推送的事件（Finder／檔案總管開檔、選單指令）。主程序會驗證呼叫來源與參數，另存的檔名一律經過 `safeFileName()` 去除路徑。
 
 ## 與規格的差異與決策
 
@@ -121,12 +139,13 @@ xattr -dr com.apple.quarantine "/Applications/MSG Viewer.app"
 | `ParsedMail.bodyHtml` | 改為 `bodyHtmlRaw`（未清理），顯示時才清理 | 清理需要 DOM（瀏覽器端），而解析也要能在 CLI／Node 中執行；cid 圖片也要在顯示時才轉成 data URI。介面一律經過 `sanitizeHtml()` 才顯示。 |
 | IPC | 三個 invoke 通道之外，多兩個主程序 → 頁面的事件 | Finder 開檔（M4 檔案關聯）與選單的「關閉分頁」需要由主程序通知頁面。 |
 | 開放問題：連結 | v1 完全停用，另外提供「複製網址」 | 兼顧安全與實用；也方便使用者看出「顯示文字」與實際網址不符的釣魚連結。 |
-| 開放問題：多檔 | 單一視窗、多分頁（另可 ⌘N 開新視窗） | 實作簡單，且關閉分頁即可釋放記憶體。 |
+| 開放問題：多檔 | 單一視窗、多分頁（另可 ⌘N／Ctrl+N 開新視窗） | 實作簡單，且關閉分頁即可釋放記憶體。 |
 | 開放問題：搜尋、`.eml`／`.oft` | 不在 v1 範圍 | — |
 | 內嵌 `.msg` 附件 | 可在 App 內以新分頁檢視 | 由同一個解析器處理，不執行任何附件內容。 |
 | 附件 MIME | 顯示信件內記載的類型 | 不嗅探附件內容。 |
 | 內文預設檢視（SPEC §5.2 原為純文字） | 有 HTML 內文時預設 HTML 檢視 | 清理與沙盒、CSP、網路封鎖都不變，遠端資源一律不載入；預設顯示 HTML 較接近信件原貌。 |
-| 架構（SPEC §11 原為 universal） | 只發佈 Apple Silicon（arm64）版本 | 不再支援 Intel Mac。 |
+| 架構（SPEC §11 原為 universal） | macOS 只發佈 Apple Silicon（arm64）版本 | 不再支援 Intel Mac。 |
+| 平台（SPEC 原為僅 macOS） | 加上 Windows x64：NSIS 安裝版（每位使用者安裝、不需系統管理員）與免安裝版 | 與 macOS 版共用同一份程式與安全設定；CI 在 Windows 上跑同一套端對端測試（含無對外連線、無殘留）。目前未簽章。 |
 
 ## 專案結構
 
