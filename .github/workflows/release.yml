@@ -143,16 +143,17 @@ jobs:
         run: |
           ls -l "release/$VERSION"
           for f in "release/$VERSION/MSG-Viewer-$VERSION-setup-x64.exe" \
-                   "release/$VERSION/MSG-Viewer-$VERSION-portable-x64.exe" \
-                   "release/$VERSION/win-unpacked/MSG Viewer.exe"; do
-            # PE 檔頭的 Machine 欄位：0x8664 = x64
-            node -e '
-              const b = require("fs").readFileSync(process.argv[1]);
-              const machine = b.readUInt16LE(b.readUInt32LE(0x3c) + 4);
-              console.log(process.argv[1], "machine 0x" + machine.toString(16));
-              if (machine !== 0x8664) process.exit(1);
-            ' "$f"
+                   "release/$VERSION/MSG-Viewer-$VERSION-portable-x64.exe"; do
+            [ -s "$f" ] || { echo "::error::Missing $f"; exit 1; }
           done
+          # App 本體必須是 x64（PE 檔頭的 Machine 欄位 0x8664）。安裝版與免安裝版外層是
+          # NSIS 的 32 位元啟動程式（0x14c），裡面包的才是這個 App，所以不檢查外層。
+          node -e '
+            const b = require("fs").readFileSync(process.argv[1]);
+            const machine = b.readUInt16LE(b.readUInt32LE(0x3c) + 4);
+            console.log(process.argv[1], "machine 0x" + machine.toString(16));
+            if (machine !== 0x8664) process.exit(1);
+          ' "release/$VERSION/win-unpacked/MSG Viewer.exe"
       - name: E2E test the packaged app
         run: npm run e2e:packaged
       - name: Upload E2E screenshot (on failure)
